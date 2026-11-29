@@ -9,7 +9,8 @@ Writes:
   data/history/daily.json    totals after every day, compact (days in first/last place)
   data/caphits.json          cap hits looked up on CapFreeze, ~10 players a day
   data/schedule.json         regular-season games in the next 7 days
-  data/seasons/<season>/     final stats and league file, saved once the regular season ends
+  data/seasons/<season>/     final stats and league file, saved once the regular season ends,
+                             plus daily standings, game logs and empty-net totals for the Wrapped
   data/seasons/index.json    list of the archived seasons (Past seasons page)
   data/gamelogs.json         game-by-game lines for every picked player and team
 
@@ -537,20 +538,60 @@ def write_schedule():
 
 def archive_finished_season(league):
     """Once every team has played 82 games, keep a permanent copy of the final
-    stats and the league file (picks, cap hits) for that season."""
+    stats and the league file (picks, cap hits) for that season, plus what the
+    season's Wrapped (wrapped.html) needs: the daily standings, the picks' game
+    logs and every skater's empty-net goals and points."""
     stats = read_json(os.path.join(DATA, "stats.json"))
     if not stats["teams"] or any(t["gp"] < 82 for t in stats["teams"]):
         return
     folder = os.path.join(DATA, "seasons", str(stats["season"]))
-    if os.path.exists(os.path.join(folder, "stats.json")):
-        return
-    write_json(os.path.join(folder, "stats.json"), stats)
-    write_json(os.path.join(folder, "league.json"), league)
-    caps = read_json(os.path.join(DATA, "caphits.json"))
-    if caps:
-        write_json(os.path.join(folder, "caphits.json"), caps)
-    print(f"archived final {stats['season']} season")
-    write_seasons_index()
+    if not os.path.exists(os.path.join(folder, "stats.json")):
+        write_json(os.path.join(folder, "stats.json"), stats)
+        write_json(os.path.join(folder, "league.json"), league)
+        caps = read_json(os.path.join(DATA, "caphits.json"))
+        if caps:
+            write_json(os.path.join(folder, "caphits.json"), caps)
+        print(f"archived final {stats['season']} season")
+        write_seasons_index()
+    # The last day's standings and game logs can land a run or two after the
+    # 82nd game (e.g. MoneyPuck is late), so keep refreshing these copies until
+    # league.json moves on to the next season.
+    if league["season"] == stats["season"]:
+        for name, src in (("daily.json", os.path.join(HISTORY, "daily.json")),
+                          ("gamelogs.json", os.path.join(DATA, "gamelogs.json"))):
+            data = read_json(src)
+            if data:
+                write_json(os.path.join(folder, name), data)
+    # Empty-net totals: fetched once, only for the Wrapped. Retried on the next
+    # run if the request fails.
+    path = os.path.join(folder, "emptynet.json")
+    if not os.path.exists(path):
+        try:
+            write_json(path, {"season": stats["season"], "updated": now_iso(),
+                              "players": empty_net_totals(stats["season"])})
+            print("saved empty-net totals")
+        except Exception as e:
+            print(f"empty-net totals failed: {e}", file=sys.stderr)
+
+
+def empty_net_totals(season):
+    """Every skater with an empty-net goal or point this regular season, from the
+    NHL stats API's "realtime" report: {player id: [empty-net goals, empty-net points]}."""
+    rows = stats_rest("skater", "realtime", season)
+    # Guard against the API renaming these fields: saving all zeros would
+    # quietly show "no cheap points" in the Wrapped instead of failing.
+    if rows and not any("emptyNetGoals" in r for r in rows):
+        raise ValueError("realtime report has no emptyNetGoals field")
+    out = {}
+    for r in rows:
+        goals = r.get("emptyNetGoals") or 0
+        # Points: use the API's own total if it has one, else goals + assists
+        points = r.get("emptyNetPoints")
+        if points is None:
+            points = goals + (r.get("emptyNetAssists") or 0)
+        if goals or points:
+            out[str(r["playerId"])] = [goals, points]
+    return out
 
 
 def write_seasons_index():
@@ -831,7 +872,6 @@ def main():
     except Exception as e:  # only feeds the days-in-first count on Trend
         print(f"daily standings failed: {e}", file=sys.stderr)
     write_schedule()
-    archive_finished_season(league)
     try:
         write_injuries()
     except Exception as e:  # injuries are extra too
@@ -840,6 +880,8 @@ def main():
         write_gamelogs(f, league)
     except Exception as e:  # game logs are extra; never fail the whole update over them
         print(f"game logs failed: {e}", file=sys.stderr)
+    # After the game logs, so the archived copy has the season's last games
+    archive_finished_season(league)
     try:
         write_cap_lookups(league)
     except Exception as e:  # a CapFreeze hiccup shouldn't stop the stats update
