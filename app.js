@@ -8,6 +8,7 @@ function render(league, stats) {
   const season = String(stats.season);
   const over = seasonOver(stats);
   showDraftLinks(stats);
+  showWrappedLinks(stats);
   document.getElementById("meta").textContent = over
     ? `${seasonLabel(stats.season)} regular season · final standings`
     : `${seasonLabel(stats.season)} regular season · stats updated ${updated.toLocaleString()}`;

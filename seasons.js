@@ -15,7 +15,8 @@ function render(league, stats, preview) {
   document.getElementById("meta").textContent = `${seasonLabel(stats.season)} regular season · final standings${preview ? " · preview" : ""}`;
   const trophyNote = preview ? " · preview, the season isn't over yet" : "";
   const banner = document.getElementById("banner");
-  banner.innerHTML = bannerHTML(league, stats.season, rows, trophyNote);
+  banner.innerHTML = bannerHTML(league, stats.season, rows, trophyNote) +
+    `<p><a href="wrapped.html?${preview ? "final" : `season=${stats.season}`}">Season Wrapped: the season in slides →</a></p>`;
   const trophy = banner.querySelector(".trophy");
   trophy.addEventListener("click", () => celebrate(trophy));
 

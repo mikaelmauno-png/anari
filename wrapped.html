@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Änäri Wrapped</title>
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Änäri">
+  <script>document.write(`<link rel="stylesheet" href="style.css?v=${Date.now()}">`)</script>
+  <noscript><link rel="stylesheet" href="style.css"></noscript>
+  <script>document.write(`<script src="theme.js?v=${Date.now()}"><\/script>`)</script>
+</head>
+<body class="wrapped">
+  <!-- A full-screen story: progress segments on top, one slide, Back/Next below.
+       Tapping the slide's left third goes back, the rest goes forward. -->
+  <div id="stage" class="wr-stage">
+    <div class="wr-top">
+      <div id="progress" class="wr-progress" aria-hidden="true"></div>
+      <a href="./" class="wr-close" aria-label="Close and go to the standings" title="Close">×</a>
+    </div>
+    <section id="slide" class="wr-slide" aria-live="polite">
+      <p class="wr-kicker">Season Wrapped</p>
+      <h2 class="wr-title">Loading…</h2>
+    </section>
+    <nav class="wr-nav">
+      <button type="button" id="prev">Back</button>
+      <button type="button" id="next" class="primary">Next</button>
+    </nav>
+  </div>
+  <script>
+    // Version tag on every load so an update is never served from a stale cache
+    for (const src of ["score.js", "wrapped.js"]) {
+      const s = document.createElement("script");
+      s.src = `${src}?v=${Date.now()}`;
+      s.async = false;
+      document.body.append(s);
+    }
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("service-worker.js");
+  </script>
+</body>
+</html>

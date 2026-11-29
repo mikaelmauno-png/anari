@@ -141,30 +141,6 @@ function renderRecords(league, days, nowTable, from) {
       The opening days are left out: with almost every category still tied, everyone's totals were inflated.</p>`;
 }
 
-// Standings after every day: the current stats with each day's totals put in.
-// The daily file lists only what changed each day, so totals carry forward.
-function dailyEnds(league, daily, now) {
-  const st = JSON.parse(JSON.stringify(now));
-  const sk = new Map(st.skaters.map(s => [String(s.id), s]));
-  const gk = new Map(st.goalies.map(g => [String(g.id), g]));
-  const tm = new Map(st.teams.map(t => [t.abbrev, t]));
-  for (const s of st.skaters) s.g = s.p = s.pim = 0;
-  for (const g of st.goalies) g.gsax = 0;
-  return daily.days.map(d => {
-    for (const [id, [g, p, pim]] of Object.entries(d.s)) { const s = sk.get(id); if (s) Object.assign(s, { g, p, pim }); }
-    for (const [id, gsax] of Object.entries(d.g)) { const g = gk.get(id); if (g) g.gsax = gsax; }
-    for (const [ab, [rank, pts]] of Object.entries(d.t)) { const t = tm.get(ab); if (t) Object.assign(t, { rank, pts }); }
-    const { table } = computeStandings(league, st);
-    return { date: d.date, table, ...ends(table) };
-  });
-}
-
-// Who is first (wins break a tie on total, as in the standings) and who is last
-function ends(table) {
-  const min = Math.min(...table.map(r => r.total));
-  return { first: table.filter(r => r.place === 1).map(r => r.manager), last: table.filter(r => r.total === min).map(r => r.manager) };
-}
-
 function renderTable(league, weeks) {
   const head = league.managers.map(m =>
     `<th><span class="swatch" style="background:${managerColor(league, m)}"></span>${esc(m)}</th>`).join("");
