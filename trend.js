@@ -66,13 +66,13 @@ function renderCategoryTrend(league, points) {
       zeroLine: cat.key === "gsax",
       integer: cat.key !== "gsax",
       lowerIsBetter: cat.key === "value",
-      log: cat.key === "value",
+      log: cat.key === "value", logCap: cat.key === "value" ? 2.5 : 0,
       fmt: statFmt(cat), tipTitle,
     });
   }
   document.getElementById("cat-note").textContent = mode === "points"
     ? `Category points (${league.scoring.join("/")}) each week in ${cat.label.toLowerCase()}.`
-    : cat.key === "value" ? "Cap hit per point in thousands of euros: lower is better. Log scale: each gridline is about double the one below, so early-season spikes don't flatten the rest. No line before a pick's first point."
+    : cat.key === "value" ? "Cap hit per point in thousands of euros: lower is better. Log scale, cut off at about 2.5× today's worst value so early-season spikes don't flatten the rest: hollow dots on the top edge are off the scale (tap for the real number). No line before a pick's first point."
     : cat.kind === "team" ? "The picked team's standings points."
     : `Each manager's pick: ${{ G: "goals", P: "points", PIM: "penalty minutes" }[cat.unit] || cat.unit} so far this season.`;
 }

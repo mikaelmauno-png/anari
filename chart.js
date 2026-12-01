@@ -57,12 +57,26 @@ function drawChart(el, xs, series, opts) {
     // next to a 3000 from a pick's first week
     const pos = vals.filter(v => v > 0);
     const dlo = pos.length ? Math.min(...pos) : 1, dhi = pos.length ? Math.max(...pos) : 10;
-    const all = [];
-    for (let e = Math.floor(Math.log10(dlo)); e <= Math.ceil(Math.log10(dhi)); e++)
-      for (const m of [1, 2, 5]) all.push(m * 10 ** e);
+    const tickSet = mants => {
+      const all = [];
+      for (let e = Math.floor(Math.log10(dlo)) - 1; e <= Math.ceil(Math.log10(dhi)); e++)
+        for (const m of mants) all.push(+(m * 10 ** e).toPrecision(2));
+      return all;
+    };
     // The ends hug the data, with a little room; gridlines at 1/2/5 inside
     lo = dlo / 1.15; hi = dhi * 1.15;
-    ticks = all.filter(t => t >= lo && t <= hi);
+    // `logCap`: the top stops at that many times the worst latest value, so old
+    // spikes (a pick's first weeks) don't squeeze today's lines into a sliver.
+    // The top snaps up to the next 1/2/5 gridline; anything above it becomes a
+    // hollow dot on the top edge.
+    if (opts.logCap) {
+      const latest = series.map(s => [...s.values].reverse().find(v => v > 0 && isFinite(v))).filter(v => v != null);
+      const cap = latest.length ? Math.max(...latest) * opts.logCap : Infinity;
+      if (cap < hi) hi = Math.max(tickSet([1, 2, 5]).find(t => t >= cap), lo * 2);
+    }
+    ticks = tickSet([1, 2, 5]).filter(t => t >= lo && t <= hi);
+    // A narrow range gets in-between gridlines (300, 700) so there are at least three
+    if (ticks.length < 3) ticks = tickSet([1, 2, 3, 5, 7]).filter(t => t >= lo && t <= hi);
     if (ticks.length < 2) ticks = [lo, hi].map(v => +v.toPrecision(2));
     if (ticks.length > 6) ticks = ticks.filter(t => !/^2/.test(String(t)));
     scale = Math.log10;
