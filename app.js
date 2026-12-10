@@ -9,6 +9,7 @@ function render(league, stats) {
   const over = seasonOver(stats);
   showDraftLinks(stats);
   showWrappedLinks(stats);
+  showBracketLinks(stats);
   document.getElementById("meta").textContent = over
     ? `${seasonLabel(stats.season)} regular season · final standings`
     : `${seasonLabel(stats.season)} regular season · stats updated ${updated.toLocaleString()}`;

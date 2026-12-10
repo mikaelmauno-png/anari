@@ -285,6 +285,13 @@ function showDraftLinks(stats) {
   document.querySelectorAll(".draft-link").forEach(el => { el.hidden = false; });
 }
 
+// The playoff bracket (bracket.html) opens to everyone once the regular season
+// is over; before that only Mauno sees the link, for a preview.
+function showBracketLinks(stats) {
+  if (!seasonOver(stats) && me() !== "Mauno") return;
+  document.querySelectorAll(".bracket-link").forEach(el => { el.hidden = false; });
+}
+
 // The season's Wrapped (wrapped.html) opens once the regular season is over.
 // In the ?final preview the link keeps ?final, so Wrapped previews too.
 function showWrappedLinks(stats) {

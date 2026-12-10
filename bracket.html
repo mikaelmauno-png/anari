@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Änäri playoff bracket</title>
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Änäri">
+  <script>document.write(`<link rel="stylesheet" href="style.css?v=${Date.now()}">`)</script>
+  <noscript><link rel="stylesheet" href="style.css"></noscript>
+  <script>document.write(`<script src="theme.js?v=${Date.now()}"><\/script>`)</script>
+  <style>
+    button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+    button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+    button:disabled { cursor: default; opacity: 0.45; }
+    .mgrs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .card.preview { margin-top: 16px; border-color: var(--accent); }
+    .card.preview p { margin: 4px 0 10px; font-size: 13px; }
+    .card h3 small { font-weight: 400; font-size: 12px; }
+
+    /* One series: two team buttons side by side, then (1st round) the number of games */
+    .series { padding: 10px 0; border-top: 1px solid var(--line); }
+    .series:first-of-type { border-top: 0; padding-top: 2px; }
+    .pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: stretch; }
+    .vs { align-self: center; color: var(--muted); font-size: 12px; }
+    .team { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 10px; text-align: left; min-width: 0; }
+    .team b { font-size: 15px; }
+    .team small { color: var(--muted); font-size: 11px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+    .team .seed { font-size: 10px; color: var(--muted); font-weight: 600; letter-spacing: 0.04em; }
+    .games { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
+    .games span { min-width: 64px; }
+    .games .g { padding: 5px 0; width: 40px; }
+    .tiebreak { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+    .tiebreak input { width: 80px; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+
+    pre.summary { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 0 0 8px; user-select: all; }
+    .actions { display: flex; gap: 8px; align-items: center; }
+
+    /* Results: everyone's pick for every series */
+    table.picks { border-collapse: collapse; width: 100%; font-size: 13px; }
+    table.picks th, table.picks td { padding: 6px 8px; border-top: 1px solid var(--line); text-align: left; white-space: nowrap; }
+    table.picks thead th { border-top: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+    table.picks tbody th { font-weight: 600; }
+    table.picks tbody th small { display: block; color: var(--muted); font-weight: 400; font-size: 11px; }
+    table.picks td.right { color: var(--up); font-weight: 600; }
+    table.picks td.wrong { color: var(--down); text-decoration: line-through; }
+    table.picks td.none { color: var(--muted); }
+    table.picks .bonus { font-size: 10px; padding: 0 4px; border: 1px solid currentColor; border-radius: 6px; }
+    #results > .grid { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Änäri</h1>
+      <a href="settings.html" class="settings-link" aria-label="Settings" title="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.9 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1c-1.6.9-3.4-.9-2.4-2.4a1.7 1.7 0 0 0-1.1-2.6c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-1-1.6.8-3.4 2.4-2.4 1 .6 2.3.1 2.5-1.1z"/><circle cx="12" cy="12" r="3"/></svg></a>
+      <nav class="tabs"><a href="./">Standings</a><a href="round.html">Last<span class="wide"> round</span></a><a href="next.html">Next<span class="wide"> round</span></a><a href="picks.html">Picks</a><a href="trend.html">Trend</a><a href="playoffs.html">Playoffs</a></nav>
+      <div id="meta">Loading…</div>
+    </header>
+
+    <div id="notice"></div>
+    <div id="pick"></div>
+    <div id="results"></div>
+
+    <footer>
+      Pick the winner of every series before the first playoff game, and how many games each 1st-round series lasts.
+      Points per correct winner: 1st round 10 · 2nd round 25 · conference finals 50 · Stanley Cup Final 100.
+      A 1st-round pick with the right winner and the exact number of games gets 3 more.
+      Ties go to the closest guess of total goals in the Final. Separate from the season standings.
+      Matchups and results: <a href="https://www.nhl.com/">NHL.com</a>.
+    </footer>
+  </main>
+  <script>
+    // Version tag on every load so an update is never served from a stale cache
+    for (const src of ["score.js", "bracket.js"]) {
+      const s = document.createElement("script");
+      s.src = `${src}?v=${Date.now()}`;
+      s.async = false;
+      document.body.append(s);
+    }
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("service-worker.js");
+  </script>
+</body>
+</html>

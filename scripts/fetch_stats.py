@@ -13,6 +13,7 @@ Writes:
                              plus daily standings, game logs and empty-net totals for the Wrapped
   data/seasons/index.json    list of the archived seasons (Past seasons page)
   data/gamelogs.json         game-by-game lines for every picked player and team
+  data/bracket.json          playoff bracket: matchups, series results, pick lock time
 
 Runs on a schedule in GitHub Actions (the NHL API and MoneyPuck don't allow
 direct browser requests). Standard library only.
@@ -861,10 +862,86 @@ def write_cap_lookups(league):
     write_json(path, store)
 
 
+# ---------- playoff bracket ----------
+
+# Series letters in the NHL's bracket feed: A–D are the East's 1st round, E–H
+# the West's; I–L the 2nd round, M–N the conference finals, O the Cup Final.
+EAST_SERIES = set("ACBDIJM")
+
+
+def bracket_team(t, seed):
+    return {"abbrev": t["abbrev"], "name": t["name"]["default"], "seed": seed}
+
+
+def write_bracket(season):
+    """data/bracket.json: every playoff series whose two teams are known, with
+    series wins, the winner and number of games once decided, when picks lock
+    (the first game of the 1st round) and total goals in the Cup Final (the
+    tiebreaker). Before the regular season ends the NHL feed shows a bracket
+    projected from the current standings; that one is marked "projected"."""
+    path = os.path.join(DATA, "bracket.json")
+    old = read_json(path) or {}
+    stats = read_json(os.path.join(DATA, "stats.json")) or {}
+    teams = stats.get("teams") or []
+    projected = not teams or any(t["gp"] < 82 for t in teams)
+
+    feed = json.loads(get(f"{WEB_API}/playoff-bracket/{str(season)[4:]}"))
+    series = {}
+    for s in feed.get("series", []):
+        top, bottom = s.get("topSeedTeam"), s.get("bottomSeedTeam")
+        if not top or not bottom:  # a later round whose teams aren't known yet
+            continue
+        letter = s["seriesLetter"]
+        winner = None
+        if s.get("winningTeamId"):
+            winner = top["abbrev"] if s["winningTeamId"] == top["id"] else bottom["abbrev"]
+        series[letter] = {
+            "round": s["playoffRound"],
+            "conf": "E" if letter in EAST_SERIES else "W" if s["playoffRound"] < 4 else None,
+            "top": bracket_team(top, s.get("topSeedRankAbbrev")),
+            "bottom": bracket_team(bottom, s.get("bottomSeedRankAbbrev")),
+            "topWins": s.get("topSeedWins", 0),
+            "bottomWins": s.get("bottomSeedWins", 0),
+            "winner": winner,
+            # A series that's over lasted as many games as both teams' wins
+            "games": s.get("topSeedWins", 0) + s.get("bottomSeedWins", 0) if winner else None,
+        }
+
+    # Picks lock when the first game of the 1st round starts. Looked up once the
+    # real bracket is set, and kept (no need to ask again every run).
+    lock = old.get("lock") if old.get("season") == season and not old.get("projected") else None
+    if not projected and not lock:
+        starts = []
+        for letter in "abcdefgh":
+            sched = json.loads(get(f"{WEB_API}/schedule/playoff-series/{season}/{letter}"))
+            starts += [g["startTimeUTC"] for g in sched.get("games", []) if g.get("gameNumber") == 1]
+        lock = min(starts) if starts else None  # None until the schedule is out
+
+    # Tiebreaker: goals scored in the Cup Final, both teams, overtime included
+    final_goals = None
+    if not projected and series.get("O", {}).get("winner"):
+        sched = json.loads(get(f"{WEB_API}/schedule/playoff-series/{season}/o"))
+        final_goals = sum(g["homeTeam"].get("score", 0) + g["awayTeam"].get("score", 0)
+                          for g in sched.get("games", []) if g.get("gameState") in FINAL_STATES)
+
+    write_json(path, {
+        "season": season,
+        "updated": now_iso(),
+        "projected": projected,
+        "lock": lock,
+        "finalGoals": final_goals,
+        "series": series,
+    })
+
+
 def main():
     league = read_json(LEAGUE)
     f = Fetcher(league["season"])
     write_current(f)
+    try:
+        write_bracket(league["season"])
+    except Exception as e:  # the bracket is its own game; never fail the stats update over it
+        print(f"playoff bracket failed: {e}", file=sys.stderr)
     write_last_night(f)
     write_weekly_snapshots(f)
     try:
