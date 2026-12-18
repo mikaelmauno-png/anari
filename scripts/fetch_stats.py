@@ -80,30 +80,42 @@ def now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def date_filter(start=None, end=None):
-    """Extra cayenne expression limiting stats to a game date range."""
-    expr = ""
-    if start:
-        expr += f' and gameDate>="{start}"'
-    if end:
-        expr += f' and gameDate<="{end}"'
-    return expr
-
-
 STATS_PAGE = 100  # the stats API returns at most this many rows per request
 
 
-def stats_rest(kind, report, season, extra=""):
-    """All rows of a stats API report. The API used to accept limit=-1 for
-    "everything", but since Nov 2026 it silently stops at the first 100 rows,
-    so ask for one page at a time until the reported total is reached."""
-    expr = f"seasonId={season} and gameTypeId=2" + extra
+def stats_query(season, through=None, rookies=False):
+    """Mode flags and cayenne expression for a stats API report.
+
+    Since Dec 2026 the API only answers the exact query shapes nhl.com's stats
+    pages send, rejecting anything else with 400 "Unsupported request (...)":
+    a season must be given as a <=/>= range, terms must come in nhl.com's
+    order, and a date range only works as a summed game report."""
+    if through:
+        start = f"{str(season)[:4]}-09-01"
+        return ("true", "true",
+                f'gameDate<="{through} 23:59:59" and gameDate>="{start}" and gameTypeId=2')
+    rookie = ' and isRookie="1"' if rookies else ""
+    return ("false", "false",
+            f"gameTypeId=2{rookie} and seasonId<={season} and seasonId>={season}")
+
+
+_season_teams = {}
+
+
+def stats_rest(kind, report, season, through=None, rookies=False):
+    """All rows of a stats API report for the regular season, or with through
+    (YYYY-MM-DD) only the games up to and including that date. Asks for one
+    page at a time until the reported total is reached (limit=-1 is refused)."""
+    aggregate, is_game, expr = stats_query(season, through, rookies)
     # A fixed sort order, so rows don't shift between pages and get skipped or repeated
-    sort = json.dumps([{"property": "playerId", "direction": "ASC"}])
+    sort = json.dumps([{"property": "playerId", "direction": "ASC"}], separators=(",", ":"))
     rows = []
     while True:
-        q = urllib.parse.urlencode({"start": len(rows), "limit": STATS_PAGE,
-                                    "sort": sort, "cayenneExp": expr})
+        # Parameter order matters too
+        q = urllib.parse.urlencode([("isAggregate", aggregate), ("isGame", is_game),
+                                    ("sort", sort), ("start", len(rows)),
+                                    ("limit", STATS_PAGE), ("cayenneExp", expr)],
+                                   quote_via=urllib.parse.quote)
         page = json.loads(get(f"{STATS_API}/{kind}/{report}?{q}"))
         rows += page["data"]
         total = page.get("total")
@@ -117,6 +129,16 @@ def stats_rest(kind, report, season, extra=""):
         if r.get("playerId") not in seen or r.get("playerId") is None:
             seen.add(r.get("playerId"))
             unique.append(r)
+    if through:
+        # Summed date-range reports leave out the player's teams: take them from
+        # the season report. Snapshots are taken right after their date, so a
+        # player's current team is the team they were on then.
+        key = (kind, report, season)
+        if key not in _season_teams:
+            _season_teams[key] = {r["playerId"]: r.get("teamAbbrevs")
+                                  for r in stats_rest(kind, report, season)}
+        for r in unique:
+            r.setdefault("teamAbbrevs", _season_teams[key].get(r.get("playerId")))
     return unique
 
 
@@ -144,12 +166,12 @@ class Fetcher:
     @property
     def rookies(self):
         if self._rookies is None:
-            rows = stats_rest("skater", "summary", self.season, " and isRookie=1")
+            rows = stats_rest("skater", "summary", self.season, rookies=True)
             self._rookies = {r["playerId"] for r in rows}
         return self._rookies
 
     def skaters(self, through=None):
-        summary = stats_rest("skater", "summary", self.season, date_filter(end=through))
+        summary = stats_rest("skater", "summary", self.season, through=through)
         out = []
         for s in summary:
             bio = self.bios.get(s["playerId"], {})
@@ -211,7 +233,7 @@ class Fetcher:
         """GSAx through a date. Uses MoneyPuck's season summary when it covers
         exactly the games through that date (the usual Monday case), otherwise
         sums its per-game data. Returns None if MoneyPuck hasn't caught up yet."""
-        nhl = stats_rest("goalie", "summary", self.season, date_filter(end=through))
+        nhl = stats_rest("goalie", "summary", self.season, through=through)
         mp = {g["id"]: g for g in self.goalies_season()}
         if all(g["playerId"] in mp and mp[g["playerId"]]["gp"] == g["gamesPlayed"] for g in nhl):
             return [mp[g["playerId"]] for g in nhl]
@@ -384,7 +406,7 @@ def write_last_night(f):
     done = {g["id"]: g["gsax"] for g in (old or {}).get("goalies", [])
             if old["date"] == day and g.get("gsax") is not None}
     gp_through = {g["playerId"]: g["gamesPlayed"]
-                  for g in stats_rest("goalie", "summary", f.season, date_filter(end=day))}
+                  for g in stats_rest("goalie", "summary", f.season, through=day)}
     mp_gp = {g["id"]: g["gp"] for g in f.goalies_season()}
     for g in goalies:
         g["gsax"] = done.get(g["id"])
